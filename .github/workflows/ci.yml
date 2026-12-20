@@ -1,6 +1,6 @@
-# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 ---
-# Thin caller of srobroek/ci-workflows. It runs on pull requests, nightly and
+# Thin caller of sjors-agentic/ci-workflows. It runs on pull requests, nightly and
 # on demand. On a pull request the `changes` planner skips the test jobs that
 # the change cannot affect; every other run tests everything. The shared
 # workflows skip work themselves (supply-chain audits only the ecosystems whose
@@ -10,7 +10,7 @@
 # This repository has no slow suite, so there is no heavy tier (T3), no
 # heavy.yml and no rc-gate. The macOS and Windows lanes are the `-full` lanes:
 # they run on the pull request because there is no merge queue.
-# https://github.com/srobroek/ci-workflows/blob/main/docs/test-tiers.md
+# https://github.com/sjors-agentic/ci-workflows/blob/main/docs/test-tiers.md
 #
 # Caches: setup-ci inside the shared test workflow owns them. Only trusted runs
 # save (the nightly run); pull requests and manual runs restore only. GitHub
@@ -108,7 +108,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/lint.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       recipe: check
       cache: true
@@ -118,7 +118,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: srobroek/ci-workflows/.github/workflows/security.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       sarif: false
       cache: true
@@ -127,7 +127,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/supply-chain.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       sarif: false
       cache: true
@@ -136,7 +136,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/secrets-scan.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       sarif: false
 
@@ -148,7 +148,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell'] }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       runner: custom
       command: just test-shell
@@ -162,7 +162,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-manifest'] }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       runner: custom
       command: just test-manifest
@@ -177,7 +177,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell-full'] }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       runner: custom
       command: just test-bash
@@ -193,7 +193,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-powershell-full'] }}
     permissions:
       contents: read
-    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       runner: custom
       command: pwsh -NoProfile -File tests/powershell/run-pester.ps1 -InstallPester
@@ -208,7 +208,7 @@ jobs:
     if: ${{ always() }}
     needs: [changes, lint, security, supply-chain, secrets, test-shell, test-manifest, test-shell-full, test-powershell-full]
     permissions: {}
-    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       needs: ${{ toJSON(needs) }}
       plan: ${{ needs.changes.outputs.plan }}
