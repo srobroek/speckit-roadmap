@@ -1,4 +1,4 @@
-# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 ---
 # On every push to main, release-please opens or updates the release PR;
 # merging that PR tags the version and publishes the GitHub release, with
@@ -6,7 +6,7 @@
 # Do NOT cut GitHub Releases or tags by hand.
 # It runs with GITHUB_TOKEN: this repository has no release App variables, so
 # CI does not start on the release PR by itself (a maintainer starts it). See
-# https://github.com/srobroek/ci-workflows/blob/main/docs/release-please.md
+# https://github.com/sjors-agentic/ci-workflows/blob/main/docs/release-please.md
 name: release-please
 
 on:
@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: srobroek/ci-workflows/.github/workflows/release-please.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/release-please.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
