@@ -1,0 +1,21 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+---
+# Squash merges take the PR title as the commit subject, and release-please
+# reads those subjects, so the title must be a Conventional Commit.
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    if: ${{ github.event.pull_request.draft != true }}
+    permissions: {}
+    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1

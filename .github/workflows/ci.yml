@@ -1,0 +1,215 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+---
+# Thin caller of srobroek/ci-workflows. It runs on pull requests, nightly and
+# on demand. On a pull request the `changes` planner skips the test jobs that
+# the change cannot affect; every other run tests everything. The shared
+# workflows skip work themselves (supply-chain audits only the ecosystems whose
+# lockfiles, manifests or workflows changed). The required status check is
+# "ci-gate / verdict".
+#
+# This repository has no slow suite, so there is no heavy tier (T3), no
+# heavy.yml and no rc-gate. The macOS and Windows lanes are the `-full` lanes:
+# they run on the pull request because there is no merge queue.
+# https://github.com/srobroek/ci-workflows/blob/main/docs/test-tiers.md
+#
+# Caches: setup-ci inside the shared test workflow owns them. Only trusted runs
+# save (the nightly run); pull requests and manual runs restore only. GitHub
+# keeps 10 GB of cache per repository: it evicts the least recently used entries
+# past that, and any entry unused for 7 days.
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Nightly on main: a full run that also refreshes the caches.
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# A new push cancels the pull request's older run; runs on main are never
+# cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+
+  # The plan: which jobs this run needs. On a pull request a job runs when
+  # its paths changed; nightly and manual runs select every job. ci-gate
+  # accepts a skipped job only when the plan left it out.
+  changes:
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - id: filter
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file matches a filter when it matches a pattern and no '!' pattern.
+          predicate-quantifier: some-with-excludes
+          filters: |
+            all:
+              - mise.toml
+              - mise.lock
+              - justfile
+              - .github/workflows/ci.yml
+            test-shell: &tests
+              - '**'
+              - '!*.md'
+              - '!.github/**/*.md'
+              - '!docs/**'
+              - '!LICENSE'
+              - '!.gitignore'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/CODEOWNERS'
+              - '!.github/renovate.json5'
+              - '!.github/workflows/nightly.yml'
+              - '!.github/workflows/pr-title.yml'
+              - '!.github/workflows/release-please.yml'
+              - '!.pre-commit-config.yaml'
+              - '!release-please-config.json'
+              - '!.release-please-manifest.json'
+              - '!.specify/**'
+              - '!specs/**'
+              - '!archive/**'
+              - '!.pi/**'
+            test-manifest: *tests
+            test-shell-full: *tests
+            test-powershell-full: *tests
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
+          # The pull request files API lists at most 3000 files; a larger
+          # pull request selects every job.
+          FILES: ${{ github.event.pull_request.changed_files || 0 }}
+        run: |
+          plan=$(jq -nc --arg event "$EVENT" --argjson changes "$CHANGES" \
+            --argjson files "$FILES" \
+            --argjson always '["lint", "security", "supply-chain", "secrets"]' \
+            --argjson planned '["test-shell", "test-manifest", "test-shell-full", "test-powershell-full"]' '
+            ($event != "pull_request" or $files >= 3000 or ($changes | index("all") != null)) as $all
+            | [($always[] | {key: ., value: true}),
+               ($planned[] | {key: ., value: ($all or (. as $j | $changes | index($j) != null))})]
+            | from_entries')
+          echo "plan: $plan"
+          echo "plan=$plan" >>"$GITHUB_OUTPUT"
+
+  # prek on the changed files, then `just check` (project-wide checks).
+  lint:
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/lint.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      recipe: check
+      cache: true
+
+  security:
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+      actions: read
+    uses: srobroek/ci-workflows/.github/workflows/security.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      sarif: false
+      cache: true
+
+  supply-chain:
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/supply-chain.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      sarif: false
+      cache: true
+
+  secrets:
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/secrets-scan.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      sarif: false
+
+  # The shell tests have no native runner: the recipe is the contract. Bats
+  # suites for load-config, and the bash/PowerShell parity suite (pwsh ships on
+  # the ubuntu image).
+  test-shell:
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell'] }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      runner: custom
+      command: just test-shell
+      name: shell-linux
+      setup: '{"tools": "just bats", "install": "none", "cache-save": "trusted"}'
+      timeout-minutes: 20
+
+  # Specify 1.0 manifest compatibility: installs the extension into a clean project.
+  test-manifest:
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-manifest'] }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      runner: custom
+      command: just test-manifest
+      name: manifest-linux
+      setup: '{"tools": "just uv", "install": "none", "cache-save": "trusted"}'
+      timeout-minutes: 20
+
+  # -full lane, macOS: the load-config Bats suite on macOS, which proves bash 3.2
+  # compatibility. On the pull request because there is no merge queue.
+  test-shell-full:
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell-full'] }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      runner: custom
+      command: just test-bash
+      os: '["macos-latest"]'
+      name: shell-macos
+      setup: '{"tools": "just bats", "install": "none", "cache-save": "trusted"}'
+      timeout-minutes: 20
+
+  # -full lane, Windows: the load-config Pester suite on Windows PowerShell 7.
+  # It calls pwsh directly because just's default shell on Windows is not bash.
+  test-powershell-full:
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-powershell-full'] }}
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      runner: custom
+      command: pwsh -NoProfile -File tests/powershell/run-pester.ps1
+      os: '["windows-latest"]'
+      name: powershell-windows
+      setup: '{"tools": "jq", "install": "none", "cache-save": "trusted"}'
+      timeout-minutes: 20
+
+  # The only required check. It fails on a draft, and unless every job above
+  # succeeded or was skipped by the plan.
+  ci-gate:
+    if: ${{ always() }}
+    needs: [changes, lint, security, supply-chain, secrets, test-shell, test-manifest, test-shell-full, test-powershell-full]
+    permissions: {}
+    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      needs: ${{ toJSON(needs) }}
+      plan: ${{ needs.changes.outputs.plan }}
+      planner: changes

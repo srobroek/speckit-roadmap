@@ -1,0 +1,76 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+---
+# Nightly and on demand: the full supply-chain audit, the security scan and
+# the whole-history secret scan. Supply chain and security detect the
+# languages from the files present. With `cache: true` the shared workflows
+# cache their tools and vulnerability databases; this run on main saves them.
+# This repository has no heavy test tier. CodeQL runs here (the shared
+# codeql.yml refuses other events), and every SARIF artifact goes to code
+# scanning.
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # off the hour, UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  supply-chain:
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/supply-chain.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      mode: full
+      sarif: true
+      cache: true
+
+  security:
+    permissions:
+      contents: read
+      actions: read
+    uses: srobroek/ci-workflows/.github/workflows/security.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      sarif: true
+      cache: true
+
+  secrets:
+    permissions:
+      contents: read
+    uses: srobroek/ci-workflows/.github/workflows/secrets-scan.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      sarif: true
+
+  codeql:
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: srobroek/ci-workflows/.github/workflows/codeql.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      languages: '["actions"]'
+      cache: true
+
+  sarif-upload:
+    needs: [supply-chain, security, secrets]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { artifact: sarif-supply-chain, category: supply-chain }
+          - { artifact: sarif-security, category: security }
+          - { artifact: sarif-secrets-scan, category: secrets-scan }
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: srobroek/ci-workflows/.github/workflows/sarif-upload.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      artifact-name: ${{ matrix.artifact }}
+      category-prefix: ${{ matrix.category }}
