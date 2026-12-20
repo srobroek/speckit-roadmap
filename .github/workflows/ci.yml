@@ -196,7 +196,7 @@ jobs:
     uses: srobroek/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
     with:
       runner: custom
-      command: pwsh -NoProfile -File tests/powershell/run-pester.ps1
+      command: pwsh -NoProfile -File tests/powershell/run-pester.ps1 -InstallPester
       os: '["windows-latest"]'
       name: powershell-windows
       setup: '{"tools": "jq", "install": "none", "cache-save": "trusted"}'

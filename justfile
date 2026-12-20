@@ -15,7 +15,7 @@ test-bash:
 test-parity:
     bats tests/parity/parity.bats
 
-# PowerShell unit tests for load-config (Pester) — skipped if pwsh absent
+# PowerShell unit tests for load-config (Pester) — skipped if pwsh or Pester 5 is absent
 test-powershell:
     @command -v pwsh >/dev/null 2>&1 && \
         pwsh -NoProfile -File tests/powershell/run-pester.ps1 \
