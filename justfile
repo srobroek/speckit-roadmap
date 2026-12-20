@@ -25,11 +25,15 @@ test-powershell:
 test-manifest:
     #!/usr/bin/env bash
     set -euo pipefail
-    uv tool install --from git+https://github.com/github/spec-kit.git specify-cli
-    export PATH="$(uv tool dir --bin):$PATH"
     repo="$PWD"
-    project="$(mktemp -d)"
-    cd "$project"
+    scratch="$(mktemp -d)"
+    trap 'rm -rf "$scratch"' EXIT
+    # Keep the Specify CLI out of the developer's own uv tool directory.
+    export UV_TOOL_DIR="$scratch/uv-tools" UV_TOOL_BIN_DIR="$scratch/uv-bin"
+    export PATH="$UV_TOOL_BIN_DIR:$PATH"
+    uv tool install --from git+https://github.com/github/spec-kit.git specify-cli
+    mkdir "$scratch/project"
+    cd "$scratch/project"
     git init
     specify init --here --force --non-interactive --ignore-agent-tools --integration codex
     specify extension add "$repo" --dev
