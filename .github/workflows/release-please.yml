@@ -1,33 +1,47 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+---
+# On every push to main, release-please opens or updates the release PR;
+# merging that PR tags the version and publishes the GitHub release, with
+# extension.yml's extension.version bumped in the same PR (release-please-config.json).
+# Do NOT cut GitHub Releases or tags by hand.
+# It runs with GITHUB_TOKEN: this repository has no release App variables, so
+# CI does not start on the release PR by itself (a maintainer starts it). See
+# https://github.com/srobroek/ci-workflows/blob/main/docs/release-please.md
 name: release-please
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write          # for the catalog-update reminder issue below
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: googleapis/release-please-action@v4
-        id: release
-        with:
-          # Single source of releases — do NOT cut GitHub Releases or tags by hand.
-          # On merge of the release PR, release-please tags the version AND publishes a
-          # GitHub Release (with the generated changelog as the body); `extra-files`
-          # bumps extension.yml's extension.version in the same PR.
-          #
-          # Config: release-please-config.json + .release-please-manifest.json (repo root).
-          # The manifest is seeded at 0.0.0; the first 0.1.0 release is driven by a
-          # `Release-As: 0.1.0` commit footer so release-please itself creates the
-          # 0.1.0 tag + GitHub Release (the catalog download_url depends on that release
-          # archive existing).
-          token: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: srobroek/ci-workflows/.github/workflows/release-please.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    with:
+      app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+      bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+    secrets:
+      app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
+  # Local job: no shared block opens the catalog reminder.
+  catalog-reminder:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
       # When (and only when) a release is actually cut, open a reminder issue in THIS
       # repo, assigned to the maintainer, to (re-)submit the extension to the spec-kit
       # community catalog. spec-kit has no API for catalog updates — both new
@@ -37,11 +51,10 @@ jobs:
       # github/spec-kit (cross-repo token + unverified attestations + maintainer spam);
       # instead this issue carries the exact, ready-to-paste fields for the human step.
       - name: Open catalog-update reminder issue
-        if: ${{ steps.release.outputs.release_created }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.release.outputs.version }}
-          TAG: ${{ steps.release.outputs.tag_name }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.zip"
           TODAY="$(date -u +%Y-%m-%d)"            # real release date, not a placeholder
