@@ -2,6 +2,6 @@
 jq = "latest"
 just = "1.59.0"
 bats = "1.14.0"
-uv = "0.13.17"
+uv = "0.14.0"
 
 [tasks]
