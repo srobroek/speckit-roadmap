@@ -108,7 +108,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       recipe: check
       cache: true
@@ -118,7 +118,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       sarif: false
       cache: true
@@ -127,7 +127,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       sarif: false
       cache: true
@@ -136,7 +136,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       sarif: false
 
@@ -148,7 +148,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       runner: custom
       command: just test-shell
@@ -162,7 +162,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-manifest'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       runner: custom
       command: just test-manifest
@@ -177,7 +177,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell-full'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       runner: custom
       command: just test-bash
@@ -193,7 +193,7 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-powershell-full'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       runner: custom
       command: pwsh -NoProfile -File tests/powershell/run-pester.ps1 -InstallPester
@@ -208,7 +208,7 @@ jobs:
     if: ${{ always() }}
     needs: [changes, lint, security, supply-chain, secrets, test-shell, test-manifest, test-shell-full, test-powershell-full]
     permissions: {}
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@08e1912ec9695e8fc139aa4d7b4d8cf42a7259d4 # v1.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
     with:
       needs: ${{ toJSON(needs) }}
       plan: ${{ needs.changes.outputs.plan }}
