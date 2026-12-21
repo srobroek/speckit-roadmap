@@ -1,21 +1,26 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 ---
-# Squash merges take the PR title as the commit subject, and release-please
-# reads those subjects, so the title must be a Conventional Commit.
+# Checks the PR title against Conventional Commits: squash merges take the PR title as the commit
+# subject, and release-please reads those subjects. It is its own workflow so that a retitle
+# (edited) re-checks the title without restarting ci.yml. In the merge queue the shared block
+# passes at once, so the pr-title / check context exists there. The ruleset requires
+# "pr-title / check" beside "ci-gate / verdict".
 name: pr-title
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    types: [opened, edited, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
+# A retitle or a push replaces the PR's older run. Any other event gets its own group.
 concurrency:
-  group: pr-title-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.event.pull_request.number && format('title-pr-{0}', github.event.pull_request.number) || format('title-{0}-{1}', github.sha, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pr-title:
-    if: ${{ github.event.pull_request.draft != true }}
     permissions: {}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0

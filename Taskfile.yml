@@ -1,0 +1,69 @@
+# Tasks for CI and for developers. Run `task --list` for the list.
+# `task check` is what CI's lint job runs (lint.yml, task: check), after prek.
+# docs: https://github.com/sjors-agentic/ci-workflows/blob/v3.0.0/docs/taskfiles.md
+version: '3.55'
+
+includes:
+  ci:
+    taskfile: https://github.com/sjors-agentic/ci-workflows.git//taskfiles/ci.yml?ref=v3.0.0
+    flatten: true
+    # This repository has no language Taskfile (LANGS): check and test are its own, below.
+    excludes: [check, test]
+
+tasks:
+  check:
+    desc: Project-wide checks that take no file list.
+    cmds:
+      - bash -n scripts/bash/load-config.sh
+
+  test:
+    desc: The full test suite - bash (Bats), cross-platform parity (Bats), PowerShell (Pester) and the manifest.
+    cmds:
+      - task: test-shell
+      - task: test-powershell
+      - task: test-manifest
+
+  test-shell:
+    desc: The Linux CI lane - Bats for load-config plus the bash/PowerShell parity suite.
+    cmds:
+      - task: test-bash
+      - task: test-parity
+
+  test-bash:
+    desc: Bash unit tests for load-config (Bats).
+    cmds:
+      - bats tests/bash/load-config.bats
+
+  test-parity:
+    desc: Cross-platform JSON parity, bash against PowerShell. Needs pwsh.
+    cmds:
+      - bats tests/parity/parity.bats
+
+  test-powershell:
+    desc: PowerShell unit tests for load-config (Pester). Skipped when pwsh or Pester 5 is absent.
+    cmds:
+      - |
+        if command -v pwsh >/dev/null 2>&1; then
+          pwsh -NoProfile -File tests/powershell/run-pester.ps1
+        else
+          echo "pwsh not found - skipping Pester (runs in CI on Windows)"
+        fi
+
+  test-manifest:
+    desc: Specify 1.0 manifest compatibility - install the extension into a clean project.
+    cmds:
+      - |
+        set -euo pipefail
+        repo="$PWD"
+        scratch="$(mktemp -d)"
+        trap 'rm -rf "$scratch"' EXIT
+        # Keep the Specify CLI out of the developer's own uv tool directory.
+        export UV_TOOL_DIR="$scratch/uv-tools" UV_TOOL_BIN_DIR="$scratch/uv-bin"
+        export PATH="$UV_TOOL_BIN_DIR:$PATH"
+        uv tool install --from git+https://github.com/github/spec-kit.git specify-cli
+        mkdir "$scratch/project"
+        cd "$scratch/project"
+        git init
+        specify init --here --force --non-interactive --ignore-agent-tools --integration codex
+        specify extension add "$repo" --dev
+        specify extension list | grep -F "Status: Enabled"
