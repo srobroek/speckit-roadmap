@@ -9,7 +9,9 @@
 # runs every lane, so a new top-level directory is never skipped. The globs are ordered; the last
 # one that matches a path decides. A rename counts on both sides. Where a lane lists the same
 # exclusions, they are the files it does not read:
-#   - docs, repository metadata, specs, archive and the other workflows are inputs of no lane;
+#   - docs, repository metadata, specs, archive and the nightly, pr-title and release-please
+#     workflows are inputs of no lane. Anything else under .github/ (ci.yml, this file, a new
+#     action, script or workflow) is an input of every lane;
 #   - .specify/ is the dogfood install, except .specify/scripts/bash/common.sh, which load-config.sh
 #     sources and both Bats suites copy into their fake repository;
 #   - tests/bash/fixtures/ is shared: the Bats suites, the parity suite and the Pester suite read it.
@@ -30,7 +32,13 @@ lanes:
       - "!docs/**"
       - "!LICENSE"
       - "!.gitignore"
-      - "!.github/**"
+      - "!.github/**/*.md"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/pr-title.yml"
+      - "!.github/workflows/release-please.yml"
       - "!.pre-commit-config.yaml"
       - "!release-please-config.json"
       - "!.release-please-manifest.json"
@@ -44,8 +52,6 @@ lanes:
       - "!extension.yml"
       - "!tests/powershell/**"
       - ".specify/scripts/bash/common.sh"
-      - ".github/ci-lanes.yml"
-      - ".github/workflows/ci.yml"
 
   # macOS: the bash script and its Bats suite on bash 3.2. No PowerShell, no parity.
   test-bash:
@@ -57,7 +63,13 @@ lanes:
       - "!docs/**"
       - "!LICENSE"
       - "!.gitignore"
-      - "!.github/**"
+      - "!.github/**/*.md"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/pr-title.yml"
+      - "!.github/workflows/release-please.yml"
       - "!.pre-commit-config.yaml"
       - "!release-please-config.json"
       - "!.release-please-manifest.json"
@@ -73,8 +85,6 @@ lanes:
       - "!tests/parity/**"
       - "!scripts/powershell/**"
       - ".specify/scripts/bash/common.sh"
-      - ".github/ci-lanes.yml"
-      - ".github/workflows/ci.yml"
 
   # Windows: the PowerShell script and its Pester suite. The Pester suite reads the shared
   # fixtures but not the bash script, the Bats suites or common.sh.
@@ -87,7 +97,13 @@ lanes:
       - "!docs/**"
       - "!LICENSE"
       - "!.gitignore"
-      - "!.github/**"
+      - "!.github/**/*.md"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/pr-title.yml"
+      - "!.github/workflows/release-please.yml"
       - "!.pre-commit-config.yaml"
       - "!release-please-config.json"
       - "!.release-please-manifest.json"
@@ -102,8 +118,6 @@ lanes:
       - "!scripts/bash/**"
       - "!tests/bash/*.bats"
       - "!tests/parity/**"
-      - ".github/ci-lanes.yml"
-      - ".github/workflows/ci.yml"
 
   # Specify 1.0 manifest compatibility: extension.yml and the files it lists (commands, scripts,
   # templates, config-template.yml) are installed into a clean project. The tests are not.
@@ -117,7 +131,13 @@ lanes:
       - "!docs/**"
       - "!LICENSE"
       - "!.gitignore"
-      - "!.github/**"
+      - "!.github/**/*.md"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/pr-title.yml"
+      - "!.github/workflows/release-please.yml"
       - "!.pre-commit-config.yaml"
       - "!release-please-config.json"
       - "!.release-please-manifest.json"
@@ -125,8 +145,6 @@ lanes:
       - "!specs/**"
       - "!archive/**"
       - "!.pi/**"
-      - ".github/ci-lanes.yml"
-      - ".github/workflows/ci.yml"
 
 # Setting force replaces v3's default (push, schedule and workflow_dispatch run every lane), so those
 # are listed again. A merge group runs every lane: the queue commit is what lands on main.

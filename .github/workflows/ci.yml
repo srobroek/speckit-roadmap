@@ -13,9 +13,11 @@
 # no merge queue yet.
 # https://github.com/sjors-agentic/ci-workflows/blob/main/docs/test-tiers.md
 #
-# Caches: setup-ci inside the shared test workflow owns them. Only trusted runs save (the nightly
-# run); pull requests and manual runs restore only. GitHub keeps 10 GB of cache per repository:
-# it evicts the least recently used entries past that, and any entry unused for 7 days.
+# Caches: setup-ci inside the shared test workflow owns them. The test lanes pass cache-save
+# trusted, so the nightly run and the merge queue save; pull requests and manual runs restore
+# only. The local Windows job's Pester cache is the exception: only the nightly run saves it.
+# GitHub keeps 10 GB of cache per repository: it evicts the least recently used entries past
+# that, and any entry unused for 7 days.
 name: ci
 
 on:
