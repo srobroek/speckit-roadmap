@@ -1,26 +1,32 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 ---
-# Thin caller of sjors-agentic/ci-workflows. It runs on pull requests, nightly and
-# on demand. On a pull request the `changes` planner skips the test jobs that
-# the change cannot affect; every other run tests everything. The shared
-# workflows skip work themselves (supply-chain audits only the ecosystems whose
-# lockfiles, manifests or workflows changed). The required status check is
-# "ci-gate / verdict".
+# Thin caller of sjors-agentic/ci-workflows. It runs on pull requests, in the merge queue, nightly
+# and on demand. On a pull request the shared plan job (lanes in .github/ci-lanes.yml) skips the
+# test jobs that the change cannot affect; the queue, the nightly run and a dispatch run every job,
+# so both the bash and the PowerShell implementations are tested in full there. The shared
+# workflows skip work themselves (supply-chain audits only the ecosystems whose lockfiles,
+# manifests or workflows changed). The required status check is "ci-gate / verdict"; the
+# PR title check is its own workflow (pr-title.yml), required as "pr-title / check".
 #
-# This repository has no slow suite, so there is no heavy tier (T3), no
-# heavy.yml and no rc-gate. The macOS and Windows lanes are the `-full` lanes:
-# they run on the pull request because there is no merge queue.
+# This repository has no slow suite, so there is no heavy tier (T3), no heavy.yml and no rc-gate.
+# The macOS and Windows jobs run on the pull request when their paths change, because there is
+# no merge queue yet.
 # https://github.com/sjors-agentic/ci-workflows/blob/main/docs/test-tiers.md
 #
-# Caches: setup-ci inside the shared test workflow owns them. Only trusted runs
-# save (the nightly run); pull requests and manual runs restore only. GitHub
-# keeps 10 GB of cache per repository: it evicts the least recently used entries
-# past that, and any entry unused for 7 days.
+# Caches: setup-ci inside the shared test workflow owns them. The test lanes pass cache-save
+# trusted, so the nightly run and the merge queue save; pull requests and manual runs restore
+# only. The local Windows job's Pester cache is the exception: only the nightly run saves it.
+# GitHub keeps 10 GB of cache per repository: it evicts the least recently used entries past
+# that, and any entry unused for 7 days.
 name: ci
 
 on:
   pull_request:
+    # ready_for_review: ci-gate fails on a draft. Not edited or labeled: a retitle, a body edit or a
+    # label would cancel the run in progress and restart CI. pr-title.yml checks a retitle.
     types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
   # Nightly on main: a full run that also refreshes the caches.
   schedule:
     - cron: "23 2 * * *"
@@ -28,188 +34,144 @@ on:
 
 permissions: {}
 
-# A new push cancels the pull request's older run; runs on main are never
+# A new push cancels the pull request's older run. Any other event gets its own group and is never
 # cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.event_name, github.sha, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-
-  # The plan: which jobs this run needs. On a pull request a job runs when
-  # its paths changed; nightly and manual runs select every job. ci-gate
-  # accepts a skipped job only when the plan left it out.
-  changes:
+  # The plan: which jobs this run needs, from .github/ci-lanes.yml. A draft pull request runs
+  # nothing, and ci-gate fails it.
+  plan:
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      plan: ${{ steps.plan.outputs.plan }}
-    steps:
-      - id: filter
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          # A file matches a filter when it matches a pattern and no '!' pattern.
-          predicate-quantifier: some-with-excludes
-          filters: |
-            all:
-              - mise.toml
-              - mise.lock
-              - justfile
-              - .github/workflows/ci.yml
-            test-shell: &tests
-              - '**'
-              - '!*.md'
-              - '!.github/**/*.md'
-              - '!docs/**'
-              - '!LICENSE'
-              - '!.gitignore'
-              - '!.github/ISSUE_TEMPLATE/**'
-              - '!.github/CODEOWNERS'
-              - '!.github/renovate.json5'
-              - '!.github/workflows/nightly.yml'
-              - '!.github/workflows/pr-title.yml'
-              - '!.github/workflows/release-please.yml'
-              - '!.pre-commit-config.yaml'
-              - '!release-please-config.json'
-              - '!.release-please-manifest.json'
-              - '!.specify/**'
-              - '!specs/**'
-              - '!archive/**'
-              - '!.pi/**'
-            test-manifest: *tests
-            test-shell-full: *tests
-            test-powershell-full: *tests
-      - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
-          # The pull request files API lists at most 3000 files; a larger
-          # pull request selects every job.
-          FILES: ${{ github.event.pull_request.changed_files || 0 }}
-        run: |
-          plan=$(jq -nc --arg event "$EVENT" --argjson changes "$CHANGES" \
-            --argjson files "$FILES" \
-            --argjson always '["lint", "security", "supply-chain", "secrets"]' \
-            --argjson planned '["test-shell", "test-manifest", "test-shell-full", "test-powershell-full"]' '
-            ($event != "pull_request" or $files >= 3000 or ($changes | index("all") != null)) as $all
-            | [($always[] | {key: ., value: true}),
-               ($planned[] | {key: ., value: ($all or (. as $j | $changes | index($j) != null))})]
-            | from_entries')
-          echo "plan: $plan"
-          echo "plan=$plan" >>"$GITHUB_OUTPUT"
 
-  # prek on the changed files, then `just check` (project-wide checks).
+  # prek on the changed files, then `task check` (project-wide checks).
   lint:
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
-      recipe: check
+      task: check
       cache: true
 
   security:
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).security }}
     permissions:
       contents: read
       actions: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       sarif: false
       cache: true
 
   supply-chain:
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['supply-chain'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       sarif: false
       cache: true
+      # The queue audits in full: in auto mode a group with no audited file audits nothing.
+      mode: ${{ github.event_name == 'merge_group' && 'full' || 'auto' }}
 
-  secrets:
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+  secrets-scan:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['secrets-scan'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       sarif: false
 
-  # The shell tests have no native runner: the recipe is the contract. Bats
-  # suites for load-config, and the bash/PowerShell parity suite (pwsh ships on
-  # the ubuntu image).
+  # The shell tests have no native runner: the task is the contract. Bats suites for
+  # load-config, and the bash/PowerShell parity suite (pwsh ships on the ubuntu image).
   test-shell:
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell'] }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-shell'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       runner: custom
-      command: just test-shell
+      command: task test-shell
       name: shell-linux
-      setup: '{"tools": "just bats", "install": "none", "cache-save": "trusted"}'
+      setup: '{"tools": "task bats", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
 
   # Specify 1.0 manifest compatibility: installs the extension into a clean project.
   test-manifest:
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-manifest'] }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-manifest'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       runner: custom
-      command: just test-manifest
+      command: task test-manifest
       name: manifest-linux
-      setup: '{"tools": "just uv", "install": "none", "cache-save": "trusted"}'
+      setup: '{"tools": "task uv", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
 
-  # -full lane, macOS: the load-config Bats suite on macOS, which proves bash 3.2
-  # compatibility. On the pull request because there is no merge queue.
-  test-shell-full:
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-shell-full'] }}
+  # macOS: the load-config Bats suite, which proves bash 3.2 compatibility.
+  test-bash:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-bash'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       runner: custom
-      command: just test-bash
+      command: task test-bash
       os: '["macos-latest"]'
       name: shell-macos
-      setup: '{"tools": "just bats", "install": "none", "cache-save": "trusted"}'
+      setup: '{"tools": "task bats", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
 
-  # -full lane, Windows: the load-config Pester suite on Windows PowerShell 7.
-  # It calls pwsh directly because just's default shell on Windows is not bash.
-  test-powershell-full:
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['test-powershell-full'] }}
+  # Windows: the load-config Pester suite on PowerShell 7. Local job: the shared test block
+  # would run mise (setup-ci) and check out ci-workflows first, and neither is needed to run
+  # pwsh, and it has no step for the Pester module cache. run-pester.ps1 installs the pinned
+  # Pester 5 on a miss. The cache saves on the nightly run only; pull requests restore.
+  test-powershell:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-powershell'] }}
+    runs-on: windows-latest
+    timeout-minutes: 20
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
-    with:
-      runner: custom
-      command: pwsh -NoProfile -File tests/powershell/run-pester.ps1 -InstallPester
-      os: '["windows-latest"]'
-      name: powershell-windows
-      setup: '{"tools": "jq", "install": "none", "cache-save": "trusted"}'
-      timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The key names the version pinned in tests/powershell/run-pester.ps1: change both together.
+      - id: pester-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~\Documents\PowerShell\Modules\Pester
+          key: pester-${{ runner.os }}-5.9.2
+      - run: pwsh -NoProfile -File tests/powershell/run-pester.ps1 -InstallPester
+      - if: ${{ github.event_name == 'schedule' && steps.pester-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~\Documents\PowerShell\Modules\Pester
+          key: pester-${{ runner.os }}-5.9.2
 
   # The only required check. It fails on a draft, and unless every job above
   # succeeded or was skipped by the plan.
   ci-gate:
     if: ${{ always() }}
-    needs: [changes, lint, security, supply-chain, secrets, test-shell, test-manifest, test-shell-full, test-powershell-full]
+    needs: [plan, lint, security, supply-chain, secrets-scan, test-shell, test-manifest, test-bash, test-powershell]
     permissions: {}
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     with:
       needs: ${{ toJSON(needs) }}
-      plan: ${{ needs.changes.outputs.plan }}
-      planner: changes
+      plan: ${{ needs.plan.outputs.lanes }}
+      planner: plan

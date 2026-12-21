@@ -1,0 +1,3 @@
+remote:
+  trusted-hosts: [github.com]
+  cache-expiry: 720h

@@ -52,3 +52,6 @@ apm_modules/
 CLAUDE.md
 AGENTS.md
 .mcp.json
+
+# Task remote Taskfile cache
+.task/
