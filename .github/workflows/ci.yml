@@ -93,19 +93,19 @@ jobs:
       sarif: false
 
   # The shell tests have no native runner: the task is the contract. Bats suites for
-  # load-config, and the bash/PowerShell parity suite (pwsh ships on the ubuntu image); and
+  # load-config, and the bash/PowerShell parity suite (pwsh ships on the ubuntu image); then
   # Specify 1.0 manifest compatibility, which installs the extension into a clean project. One
-  # runner runs the tasks of the lanes the plan selected (`test-shell`, `test-manifest`), one
-  # after another; the job fails when either task fails.
+  # runner runs both tasks, one after another (the `test-shell` lane covers both); the job fails when
+  # either task fails.
   test-shell:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (fromJSON(needs.plan.outputs.lanes)['test-shell'] || fromJSON(needs.plan.outputs.lanes)['test-manifest']) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-shell'] }}
     permissions:
       contents: read
     uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
     with:
       runner: custom
-      command: ${{ format('task{0}{1}', fromJSON(needs.plan.outputs.lanes)['test-shell'] && ' test-shell' || '', fromJSON(needs.plan.outputs.lanes)['test-manifest'] && ' test-manifest' || '') }}
+      command: task test-shell test-manifest
       name: shell-linux
       setup: '{"tools": "task bats uv", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
@@ -162,6 +162,5 @@ jobs:
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
     with:
       needs: ${{ toJSON(needs) }}
-      # The plan has the lanes `test-shell` and `test-manifest`; one job, `test-shell`, runs both.
-      plan: ${{ format('{{"lint":{0},"security":{1},"supply-chain":{2},"secrets-scan":{3},"test-shell":{4},"test-bash":{5},"test-powershell":{6}}}', fromJSON(needs.plan.outputs.lanes || '{}').lint, fromJSON(needs.plan.outputs.lanes || '{}').security, fromJSON(needs.plan.outputs.lanes || '{}')['supply-chain'], fromJSON(needs.plan.outputs.lanes || '{}')['secrets-scan'], fromJSON(needs.plan.outputs.lanes || '{}')['test-shell'] || fromJSON(needs.plan.outputs.lanes || '{}')['test-manifest'], fromJSON(needs.plan.outputs.lanes || '{}')['test-bash'], fromJSON(needs.plan.outputs.lanes || '{}')['test-powershell']) }}
+      plan: ${{ needs.plan.outputs.lanes }}
       planner: plan
