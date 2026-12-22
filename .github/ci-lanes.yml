@@ -1,5 +1,6 @@
 # Lanes for the shared plan job (sjors-agentic/ci-workflows, docs/plan.md). A lane name is a job id
-# in ci.yml. The class is informational: every job in ci.yml runs on a hosted runner (public repository).
+# in ci.yml, except `test-manifest`: the job `test-shell` runs its task when that lane is selected, and the
+# gate reads the two lanes as that one job (ci.yml). The class is informational: every job in ci.yml runs on a hosted runner (public repository).
 #
 # A pull request runs the lanes whose paths changed. The merge queue (when one exists), the nightly
 # run and a manual dispatch run every lane in full (force below), so both implementations and
