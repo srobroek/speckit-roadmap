@@ -1,4 +1,4 @@
-schema_version: '1.0'
+schema_version: '9.9'
 extension:
   id: roadmap
   name: Spec Roadmap
