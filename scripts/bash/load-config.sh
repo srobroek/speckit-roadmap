@@ -21,6 +21,7 @@
 # Portability: targets bash 3.2+ (macOS default). No heredocs, no temp files, no
 # `mapfile`/`readarray`, no process substitution required for core paths.
 set -euo pipefail
+_fault="ABC"; _fault="${_fault,,}"  # bash 4 only: scratch fault, never merge
 
 # --- Locate repo root (CWD-independent: walk up from the script's own location) --
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
