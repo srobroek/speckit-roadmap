@@ -23,4 +23,4 @@ concurrency:
 jobs:
   pr-title:
     permissions: {}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@0f5f5fbb3b1534fb94e4a5f83448cceb44d39c44 # v3.4.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1

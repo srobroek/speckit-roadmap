@@ -5,7 +5,7 @@ version: '3.55'
 
 includes:
   ci:
-    taskfile: https://github.com/sjors-agentic/ci-workflows.git//taskfiles/ci.yml?ref=v3.4.0
+    taskfile: https://github.com/sjors-agentic/ci-workflows.git//taskfiles/ci.yml?ref=v3.5.1
     flatten: true
     # This repository has no language Taskfile (LANGS): check and test are its own, below.
     excludes: [check, test]
