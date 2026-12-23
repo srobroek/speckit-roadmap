@@ -2,15 +2,19 @@
 ---
 # Thin caller of sjors-agentic/ci-workflows. It runs on pull requests, in the merge queue, nightly
 # and on demand. On a pull request the shared plan job (lanes in .github/ci-lanes.yml) skips the
-# test jobs that the change cannot affect; the queue, the nightly run and a dispatch run every job,
-# so both the bash and the PowerShell implementations are tested in full there. The shared
+# test jobs that the change cannot affect; the queue, the nightly run and a dispatch run every job
+# (the macOS lane only on the nightly run and a dispatch), so both the bash and the PowerShell
+# implementations are tested in full there. The shared
 # workflows skip work themselves (supply-chain audits only the ecosystems whose lockfiles,
 # manifests or workflows changed). The required status check is "ci-gate / verdict"; the
 # PR title check is its own workflow (pr-title.yml), required as "pr-title / check".
 #
-# This repository has no slow suite, so there is no heavy tier (T3), no heavy.yml and no rc-gate.
-# The macOS and Windows jobs run on the pull request when their paths change, because there is
-# no merge queue yet.
+# This repository has no slow suite, so there is no heavy.yml and no rc-gate. Its heavy tier (T3)
+# holds one lane: the macOS Bats run (test-bash-macos), which covers the BSD userland. It runs on
+# the nightly run, on a manual dispatch and on a release-please PR, and never on an ordinary pull
+# request or in the queue (Apple hardware is scarce). The bash 3.2 check that used to need macOS
+# runs on every pull request instead, in the official bash:3.2 image on a Linux runner (test-bash).
+# The Windows job runs on the pull request when its paths change, because there is no merge queue yet.
 # https://github.com/sjors-agentic/ci-workflows/blob/main/docs/test-tiers.md
 #
 # Caches: setup-ci inside the shared test workflow owns them. The test lanes pass cache-save
@@ -45,7 +49,7 @@ jobs:
   # nothing, and ci-gate fails it.
   plan:
     if: ${{ github.event.pull_request.draft != true }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     permissions:
       contents: read
 
@@ -55,7 +59,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       task: check
       cache: true
@@ -66,7 +70,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       sarif: false
       cache: true
@@ -76,7 +80,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['supply-chain'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       sarif: false
       cache: true
@@ -88,7 +92,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['secrets-scan'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       sarif: false
 
@@ -102,7 +106,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-shell'] }}
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       runner: custom
       command: task test-shell test-manifest
@@ -110,13 +114,49 @@ jobs:
       setup: '{"tools": "task bats uv", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
 
-  # macOS: the load-config Bats suite, which proves bash 3.2 compatibility.
+  # bash 3.2 on Linux: the load-config Bats suite under the official bash:3.2 image (Bash 3.2.57, the
+  # version macOS ships as /bin/bash). The shared test.yml cannot run a job in a container, so this is
+  # a local job: the checkout and bats-core stay on the runner, and docker runs only the suite. The
+  # job fails unless the shell in the image reports 3.2, and Bats itself runs under that shell. Keep
+  # the bats-core ref in step with `bats` in mise.toml, which the other Bats jobs install.
   test-bash:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-bash'] }}
+    name: bash32-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bats-core/bats-core
+          ref: eb7f42f8d608ac693d7a4b67474f6714ea68cfc5 # v1.14.0
+          path: .bats-core
+          persist-credentials: false
+      # The suite's JSON assertions call python3, which the Alpine-based image lacks.
+      - name: Bats under bash 3.2
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            bash:3.2@sha256:cf0cad9724a4ef6abc3a94e83bb3b7622770ed3063f4a4827339c0ab62d2b643 \
+            sh -euc '
+              apk add --no-cache python3 >/dev/null
+              /usr/local/bin/bash --version | head -n 1
+              /usr/local/bin/bash -c '"'"'case "$BASH_VERSION" in 3.2.*) ;; *) echo "::error::expected bash 3.2, got $BASH_VERSION"; exit 1 ;; esac'"'"'
+              /usr/local/bin/bash .bats-core/bin/bats tests/bash/load-config.bats
+            '
+
+  # macOS (heavy tier: nightly, dispatch, release PR): the same Bats suite on Apple hardware, which
+  # also covers the BSD userland (sed, grep, awk, mktemp) that the Linux image does not.
+  test-bash-macos:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-bash-macos'] }}
+    permissions:
+      contents: read
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       runner: custom
       command: task test-bash
@@ -157,9 +197,9 @@ jobs:
   # succeeded or was skipped by the plan.
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, lint, security, supply-chain, secrets-scan, test-shell, test-bash, test-powershell]
+    needs: [plan, lint, security, supply-chain, secrets-scan, test-shell, test-bash, test-bash-macos, test-powershell]
     permissions: {}
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       needs: ${{ toJSON(needs) }}
       plan: ${{ needs.plan.outputs.lanes }}
