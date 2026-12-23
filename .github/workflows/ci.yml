@@ -97,7 +97,10 @@ jobs:
       sarif: false
 
   # The shell tests have no native runner: the task is the contract. Bats suites for
-  # load-config, and the bash/PowerShell parity suite (pwsh ships on the ubuntu image).
+  # load-config, and the bash/PowerShell parity suite (pwsh ships on the ubuntu image); then
+  # Specify 1.0 manifest compatibility, which installs the extension into a clean project. One
+  # runner runs both tasks, one after another (the `test-shell` lane covers both); the job fails when
+  # either task fails.
   test-shell:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-shell'] }}
@@ -106,23 +109,9 @@ jobs:
     uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       runner: custom
-      command: task test-shell
+      command: task test-shell test-manifest
       name: shell-linux
-      setup: '{"tools": "task bats", "install": "none", "cache-save": "trusted"}'
-      timeout-minutes: 20
-
-  # Specify 1.0 manifest compatibility: installs the extension into a clean project.
-  test-manifest:
-    needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['test-manifest'] }}
-    permissions:
-      contents: read
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
-    with:
-      runner: custom
-      command: task test-manifest
-      name: manifest-linux
-      setup: '{"tools": "task uv", "install": "none", "cache-save": "trusted"}'
+      setup: '{"tools": "task bats uv", "install": "none", "cache-save": "trusted"}'
       timeout-minutes: 20
 
   # bash 3.2 on Linux: the load-config Bats suite under the official bash:3.2 image (Bash 3.2.57, the
@@ -208,7 +197,7 @@ jobs:
   # succeeded or was skipped by the plan.
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, lint, security, supply-chain, secrets-scan, test-shell, test-manifest, test-bash, test-bash-macos, test-powershell]
+    needs: [plan, lint, security, supply-chain, secrets-scan, test-shell, test-bash, test-bash-macos, test-powershell]
     permissions: {}
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
