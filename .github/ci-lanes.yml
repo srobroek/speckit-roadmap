@@ -23,8 +23,12 @@ lanes:
   security: {class: hosted}
   secrets-scan: {class: hosted}
 
-  # Linux: the Bats suite for the bash script, and the parity suite, which runs the bash and the
-  # PowerShell scripts side by side. The Pester suite and the manifest do not matter here.
+  # Linux: the Bats suite for the bash script, the parity suite, which runs the bash and the PowerShell
+  # scripts side by side, and the Specify 1.0 manifest check: extension.yml and the files it lists
+  # (commands, scripts, templates, config-template.yml) are installed into a clean project. One job runs
+  # all three, so the lane runs when any of them has an input: a path skips it only when it is known not
+  # to be an input of the Bats suites, the parity suite and the manifest check alike. The Pester suite
+  # does not matter here; commands/ and templates/ hold Markdown that ships with the extension.
   test-shell:
     class: light
     paths:
@@ -48,10 +52,6 @@ lanes:
       - "!specs/**"
       - "!archive/**"
       - "!.pi/**"
-      - "!commands/**"
-      - "!templates/**"
-      - "!config-template.yml"
-      - "!extension.yml"
       - "!tests/powershell/**"
       - ".specify/scripts/bash/common.sh"
 
@@ -126,33 +126,6 @@ lanes:
       - "!scripts/bash/**"
       - "!tests/bash/*.bats"
       - "!tests/parity/**"
-
-  # Specify 1.0 manifest compatibility: extension.yml and the files it lists (commands, scripts,
-  # templates, config-template.yml) are installed into a clean project. The tests are not.
-  # commands/ and templates/ hold Markdown that ships with the extension, so Markdown there counts.
-  test-manifest:
-    class: light
-    paths:
-      - "**"
-      - "!*.md"
-      - "!tests/**"
-      - "!docs/**"
-      - "!LICENSE"
-      - "!.gitignore"
-      - "!.github/**/*.md"
-      - "!.github/ISSUE_TEMPLATE/**"
-      - "!.github/CODEOWNERS"
-      - "!.github/renovate.json5"
-      - "!.github/workflows/nightly.yml"
-      - "!.github/workflows/pr-title.yml"
-      - "!.github/workflows/release-please.yml"
-      - "!.pre-commit-config.yaml"
-      - "!release-please-config.json"
-      - "!.release-please-manifest.json"
-      - "!.specify/**"
-      - "!specs/**"
-      - "!archive/**"
-      - "!.pi/**"
 
 # Setting force replaces v3's default (push, schedule and workflow_dispatch run every lane), so the
 # runs that take every lane are listed again: the nightly run and a dispatch. A push and a merge
