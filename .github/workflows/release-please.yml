@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: sjors-agentic/ci-workflows/.github/workflows/release-please.yml@0f5f5fbb3b1534fb94e4a5f83448cceb44d39c44 # v3.4.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/release-please.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
     with:
       app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
